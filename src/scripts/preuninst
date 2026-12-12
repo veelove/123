@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stop the agent and purge runtime data so a reinstall starts clean.
+PKG_NAME="qemu-guest-agent"
+PKG_DIR="/var/packages/${PKG_NAME}"
+VAR="${SYNOPKG_PKGVAR:-$PKG_DIR/var}"
+PIDFILE="$VAR/qemu-ga.pid"
+
+if [ -f "$PIDFILE" ]; then
+    _pid="$(cat "$PIDFILE" 2>/dev/null)"
+    if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then
+        kill "$_pid" 2>/dev/null
+        _i=0
+        while kill -0 "$_pid" 2>/dev/null && [ $_i -lt 10 ]; do
+            sleep 1
+            _i=$((_i + 1))
+        done
+        kill -9 "$_pid" 2>/dev/null
+    fi
+fi
+
+rm -rf "$VAR" "$PKG_DIR/tmp" 2>/dev/null
+exit 0

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Upgrade: keep runtime directory.
+PKG_NAME="qemu-guest-agent"
+PKG_DIR="/var/packages/${PKG_NAME}"
+VAR="${SYNOPKG_PKGVAR:-$PKG_DIR/var}"
+
+mkdir -p "$VAR" 2>/dev/null
+exit 0

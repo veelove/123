@@ -1,0 +1,22 @@
+#!/bin/sh
+# Fresh install: create runtime dir and report missing virtio-serial channel.
+PKG_NAME="qemu-guest-agent"
+PKG_DIR="/var/packages/${PKG_NAME}"
+VAR="${SYNOPKG_PKGVAR:-$PKG_DIR/var}"
+TARGET="${SYNOPKG_PKGDEST:-$PKG_DIR/target}"
+
+mkdir -p "$VAR" 2>/dev/null
+
+case "$(uname -m)" in
+    x86_64|amd64) _bin="$TARGET/qemu-ga-amd64" ;;
+    aarch64|arm64) _bin="$TARGET/qemu-ga-arm64" ;;
+    *) _bin="" ;;
+esac
+if [ -z "$_bin" ] || [ ! -x "$_bin" ]; then
+    echo "Unsupported CPU architecture: $(uname -m)" >&2
+    exit 1
+fi
+
+[ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] || \
+    echo "Warning: /dev/virtio-ports/org.qemu.guest_agent.0 not present yet; the agent will only start once the host exposes the channel." >&2
+exit 0

@@ -1,0 +1,81 @@
+#!/bin/sh
+# qemu-guest-agent start/stop/status
+PKG_NAME="qemu-guest-agent"
+PKG_DIR="/var/packages/${PKG_NAME}"
+TARGET="${SYNOPKG_PKGDEST:-$PKG_DIR/target}"
+VAR="${SYNOPKG_PKGVAR:-$PKG_DIR/var}"
+PIDFILE="$VAR/qemu-ga.pid"
+LOGFILE="$VAR/qemu-ga.log"
+GA_DEV="/dev/virtio-ports/org.qemu.guest_agent.0"
+
+is_running() {
+    [ -f "$PIDFILE" ] || return 1
+    _pid="$(cat "$PIDFILE" 2>/dev/null)"
+    [ -n "$_pid" ] || return 1
+    kill -0 "$_pid" 2>/dev/null
+}
+
+resolve_bin() {
+    case "$(uname -m)" in
+        x86_64|amd64) echo "$TARGET/qemu-ga-amd64" ;;
+        aarch64|arm64) echo "$TARGET/qemu-ga-arm64" ;;
+        *) echo "" ;;
+    esac
+}
+
+case "$1" in
+start)
+    if is_running; then
+        exit 0
+    fi
+    mkdir -p "$VAR" 2>/dev/null
+    _bin="$(resolve_bin)"
+    if [ -z "$_bin" ] || [ ! -x "$_bin" ]; then
+        echo "$(date '+%F %T') unsupported CPU architecture: $(uname -m)" >> "$LOGFILE"
+        exit 1
+    fi
+    if [ ! -e "$GA_DEV" ]; then
+        echo "$(date '+%F %T') virtio-serial channel $GA_DEV not found; is the VM host exposing the guest agent channel?" >> "$LOGFILE"
+        exit 1
+    fi
+    if [ -f "$LOGFILE" ] && [ "$(wc -c < "$LOGFILE" 2>/dev/null || echo 0)" -gt 5242880 ]; then
+        mv -f "$LOGFILE" "$LOGFILE.1"
+    fi
+    "$_bin" -m virtio-serial -p "$GA_DEV" -l "$LOGFILE" >> "$LOGFILE" 2>&1 &
+    echo $! > "$PIDFILE"
+    _i=0
+    while [ $_i -lt 5 ] && ! is_running; do
+        sleep 1
+        _i=$((_i + 1))
+    done
+    if is_running; then
+        exit 0
+    fi
+    echo "$(date '+%F %T') qemu-ga failed to start, see $LOGFILE" >> "$LOGFILE"
+    exit 1
+    ;;
+stop)
+    if is_running; then
+        _pid="$(cat "$PIDFILE")"
+        kill "$_pid" 2>/dev/null
+        _i=0
+        while kill -0 "$_pid" 2>/dev/null && [ $_i -lt 10 ]; do
+            sleep 1
+            _i=$((_i + 1))
+        done
+        kill -9 "$_pid" 2>/dev/null
+    fi
+    rm -f "$PIDFILE"
+    exit 0
+    ;;
+status)
+    if is_running; then
+        exit 0
+    fi
+    exit 1
+    ;;
+*)
+    echo "Usage: $0 {start|stop|status}"
+    exit 1
+    ;;
+esac
