@@ -30,7 +30,7 @@ if [ -n "${BIN_AMD64:-}" ] || [ -n "${BIN_ARM64:-}" ]; then
         exit 1
     fi
     for f in "$BIN_AMD64" "$BIN_ARM64"; do
-        [ -x "$f" ] || { echo "错误：找不到可执行文件 $f" >&2; exit 1; }
+        [ -f "$f" ] || { echo "错误：找不到文件 $f" >&2; exit 1; }
     done
     PREBUILT=1
 else
