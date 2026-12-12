@@ -24,8 +24,8 @@ RUN ./configure \
         --disable-werror \
         --enable-guest-agent \
  && make -j"$(nproc)" qemu-ga \
- && strip build/qemu-ga
+ && strip build/qga/qemu-ga
 
 FROM scratch
-COPY --from=build /src/qemu/build/qemu-ga /qemu-ga
+COPY --from=build /src/qemu/build/qga/qemu-ga /qemu-ga
 COPY --from=build /src/qemu/COPYING /qemu-ga.COPYING
