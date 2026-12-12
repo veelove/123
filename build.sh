@@ -21,27 +21,52 @@ if tar --version 2>/dev/null | grep -qi bsdtar; then
     TAR_OPTS="--uid 0 --gid 0 --no-xattrs"
 fi
 
-command -v docker >/dev/null 2>&1 || {
-    echo "错误：未找到 docker。构建 qemu-ga 需要 Docker（Docker Desktop 自带 buildx）。" >&2
-    exit 1
-}
+# Two modes:
+#   1. no env vars  -> compile both architectures with docker buildx (local build)
+#   2. BIN_AMD64/BIN_ARM64 point to prebuilt binaries -> package only (CI matrix build)
+if [ -n "${BIN_AMD64:-}" ] || [ -n "${BIN_ARM64:-}" ]; then
+    if [ -z "${BIN_AMD64:-}" ] || [ -z "${BIN_ARM64:-}" ]; then
+        echo "错误：预编译模式需要同时设置 BIN_AMD64 和 BIN_ARM64" >&2
+        exit 1
+    fi
+    for f in "$BIN_AMD64" "$BIN_ARM64"; do
+        [ -x "$f" ] || { echo "错误：找不到可执行文件 $f" >&2; exit 1; }
+    done
+    PREBUILT=1
+else
+    command -v docker >/dev/null 2>&1 || {
+        echo "错误：未找到 docker。构建 qemu-ga 需要 Docker（Docker Desktop 自带 buildx）。" >&2
+        exit 1
+    }
+    PREBUILT=0
+fi
 
 rm -rf "$WORK"
-mkdir -p "$WORK" "$OUT"
+mkdir -p "$WORK/amd64" "$WORK/arm64" "$OUT"
 
-echo "==> 编译 qemu-ga ${QEMU_VERSION}（amd64）"
-docker buildx build \
-    --platform linux/amd64 \
-    --build-arg "QEMU_VERSION=${QEMU_VERSION}" \
-    --output "type=local,dest=${WORK}/amd64" \
-    "$ROOT/docker"
+if [ "$PREBUILT" = "1" ]; then
+    echo "==> 使用预编译 qemu-ga 二进制"
+    install -m 755 "$BIN_AMD64" "$WORK/amd64/qemu-ga"
+    install -m 755 "$BIN_ARM64" "$WORK/arm64/qemu-ga"
+    prebuilt_copying="$(dirname "$BIN_AMD64")/qemu-ga.COPYING"
+    if [ -f "$prebuilt_copying" ]; then
+        cp "$prebuilt_copying" "$WORK/amd64/qemu-ga.COPYING"
+    fi
+else
+    echo "==> 编译 qemu-ga ${QEMU_VERSION}（amd64）"
+    docker buildx build \
+        --platform linux/amd64 \
+        --build-arg "QEMU_VERSION=${QEMU_VERSION}" \
+        --output "type=local,dest=${WORK}/amd64" \
+        "$ROOT/docker"
 
-echo "==> 编译 qemu-ga ${QEMU_VERSION}（arm64）"
-docker buildx build \
-    --platform linux/arm64 \
-    --build-arg "QEMU_VERSION=${QEMU_VERSION}" \
-    --output "type=local,dest=${WORK}/arm64" \
-    "$ROOT/docker"
+    echo "==> 编译 qemu-ga ${QEMU_VERSION}（arm64）"
+    docker buildx build \
+        --platform linux/arm64 \
+        --build-arg "QEMU_VERSION=${QEMU_VERSION}" \
+        --output "type=local,dest=${WORK}/arm64" \
+        "$ROOT/docker"
+fi
 
 for arch in amd64 arm64; do
     [ -x "$WORK/$arch/qemu-ga" ] || { echo "错误：$arch 未产出 qemu-ga" >&2; exit 1; }

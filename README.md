@@ -16,7 +16,15 @@
 bash build.sh
 ```
 
-流程：Docker 内下载 QEMU 11.1.4 源码 → `./configure --static --disable-system --disable-user --disable-tools --enable-guest-agent` → `make qemu-ga` → 提取 amd64/arm64 静态二进制 → 打成 noarch SPK。
+流程：Docker 内下载 QEMU 11.1.4 源码 → `./configure --static --disable-system --disable-user --enable-guest-agent` → `make qemu-ga` → 提取 amd64/arm64 静态二进制 → 打成 noarch SPK。
+
+已有编译好的二进制时，可以跳过编译只打包：
+
+```bash
+BIN_AMD64=/path/to/amd64/qemu-ga BIN_ARM64=/path/to/arm64/qemu-ga bash build.sh
+```
+
+GitHub Actions（`.github/workflows/build-qemu-ga.yml`）采用这种方式：amd64 在 `ubuntu-latest`、arm64 在原生 `ubuntu-24.04-arm` 上各自编译，再由 packaging job 合成 SPK，避免 QEMU 模拟导致 RUN 步骤异常。
 
 产物：
 

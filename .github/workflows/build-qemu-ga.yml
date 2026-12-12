@@ -12,19 +12,64 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  binary:
+    name: qemu-ga (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm # 原生 arm64 runner，避免 QEMU 模拟
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build qemu-ga
+        run: |
+          docker buildx build \
+            --platform ${{ matrix.platform }} \
+            --output type=local,dest=out \
+            docker
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-ga-${{ matrix.arch }}
+          path: out
+          if-no-files-found: error
+
+  package:
+    name: Package SPK
+    needs: binary
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up QEMU (arm64 emulation)
-        uses: docker/setup-qemu-action@v3
+      - name: Download amd64 binary
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-ga-amd64
+          path: artifacts/amd64
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Download arm64 binary
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-ga-arm64
+          path: artifacts/arm64
 
-      - name: Build qemu-ga SPK
+      - name: Build SPK
+        env:
+          BIN_AMD64: artifacts/amd64/qemu-ga
+          BIN_ARM64: artifacts/arm64/qemu-ga
         run: bash build.sh
 
       - name: Upload spk artifact
