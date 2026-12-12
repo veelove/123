@@ -3,7 +3,10 @@ ARG QEMU_VERSION=11.1.4
 
 RUN apk add --no-cache \
     build-base linux-headers pkgconf \
-    glib-dev pcre2-dev libffi-dev zlib-dev gettext-dev \
+    glib-dev glib-static \
+    pcre2-dev pcre2-static \
+    gettext-dev gettext-static \
+    zlib-dev zlib-static libffi-dev \
     python3 py3-pip perl bash curl tar xz ninja meson
 
 WORKDIR /src
